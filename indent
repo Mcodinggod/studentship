@@ -21,3 +21,473 @@
     "eject": "react-scripts eject"
   }
 }
+node_modules
+build
+.env.local
+.env
+.DS_Store
+{
+  "rewrites": [
+    { "source": "/(.*)", "destination": "/" }
+  ]
+}
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>My Calendar App</title>
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>
+import React from "react";
+import { createRoot } from "react-dom/client";
+import App from "./App";
+import "./styles.css";
+
+const root = createRoot(document.getElementById("root"));
+root.render(<App />);
+import { initializeApp } from "firebase/app";
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signOut,
+  onAuthStateChanged
+} from "firebase/auth";
+import {
+  getFirestore,
+  collection,
+  addDoc,
+  serverTimestamp,
+  query,
+  orderBy,
+  onSnapshot,
+  setDoc,
+  doc,
+  getDoc,
+  updateDoc,
+  deleteDoc
+} from "firebase/firestore";
+
+const firebaseConfig = {
+  apiKey: process.env.REACT_APP_FIREBASE_API_KEY,
+  authDomain: process.env.REACT_APP_FIREBASE_AUTH_DOMAIN,
+  projectId: process.env.REACT_APP_FIREBASE_PROJECT_ID,
+  storageBucket: process.env.REACT_APP_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: process.env.REACT_APP_FIREBASE_MESSAGING_SENDER_ID,
+  appId: process.env.REACT_APP_FIREBASE_APP_ID
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const provider = new GoogleAuthProvider();
+const db = getFirestore(app);
+
+export {
+  auth,
+  provider,
+  signInWithPopup,
+  signOut,
+  onAuthStateChanged,
+  db,
+  collection,
+  addDoc,
+  serverTimestamp,
+  query,
+  orderBy,
+  onSnapshot,
+  setDoc,
+  doc,
+  getDoc,
+  updateDoc,
+  deleteDoc
+};
+
+export const signInWithGoogle = async () => {
+  return signInWithPopup(auth, provider);
+};
+body { font-family: Arial, sans-serif; margin:0; padding:0; }
+.app { padding: 18px; max-width: 1100px; margin: 0 auto; }
+.header { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; }
+.btn { padding:8px 12px; border-radius:6px; cursor:pointer; border: none; }
+.btn-primary { background:#0b74de; color:white; }
+.container { display:flex; gap:16px; }
+.left, .right { background: #fff; padding:12px; border-radius:8px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
+.left { flex: 2; }
+.right { flex: 1; max-height: 80vh; overflow:auto; }
+.chat-list { margin-top:12px; }
+.message { padding:8px; margin-bottom:6px; border-radius:6px; }
+.message.me { background:#dcf8c6; align-self:flex-end; }
+.message.them { background:#f1f0f0; }
+.event-form { display:flex; gap:8px; margin-bottom:12px; }
+.event-form input, .event-form button { padding:8px; border-radius:6px; border:1px solid #ccc; }
+.call-controls { display:flex; gap:8px; margin-top:8px; }
+import React, { useEffect, useState } from "react";
+import {
+  auth,
+  signInWithGoogle,
+  signOut,
+  onAuthStateChanged
+} from "./firebase";
+import CalendarPage from "./CalendarPage";
+import ChatPage from "./ChatPage";
+import CallPage from "./CallPage";
+
+function App() {
+  const [user, setUser] = useState(null);
+  const [page, setPage] = useState("calendar"); // calendar | chat | call
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (u) => {
+      setUser(u);
+    });
+    return () => unsub();
+  }, []);
+
+  const handleLogin = async () => {
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      alert("Login failed: " + err.message);
+    }
+  };
+
+  const handleLogout = async () => {
+    await signOut(auth);
+    setUser(null);
+  };
+
+  return (
+    <div className="app">
+      <div className="header">
+        <div>
+          <strong>My Calendar & Chat</strong>
+        </div>
+        <div>
+          <button
+            className="btn"
+            onClick={() => setPage("calendar")}
+            title="Calendar"
+          >
+            Calendar
+          </button>
+          <button
+            className="btn"
+            onClick={() => setPage("chat")}
+            title="Chat"
+          >
+            Chat
+          </button>
+          <button
+            className="btn"
+            onClick={() => setPage("call")}
+            title="Call"
+          >
+            Call
+          </button>
+          {!user ? (
+            <button onClick={handleLogin} className="btn btn-primary" style={{marginLeft:12}}>
+              Sign in with Google
+            </button>
+          ) : (
+            <>
+              <span style={{marginLeft:12}}>{user.displayName}</span>
+              <button onClick={handleLogout} className="btn" style={{marginLeft:8}}>
+                Logout
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {!user ? (
+        <div>Please sign in to use the app.</div>
+      ) : (
+        <div className="container">
+          <div className="left">
+            {page === "calendar" && <CalendarPage user={user} />}
+            {page === "chat" && <ChatPage user={user} />}
+            {page === "call" && <CallPage user={user} />}
+          </div>
+          <div className="right">
+            <h3>Quick Info</h3>
+            <p>Signed in as <strong>{user.email}</strong></p>
+            <p>Use Chat to message others. Calendar to create / share availability.</p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default App;
+import React, { useEffect, useRef, useState } from "react";
+import FullCalendar from "@fullcalendar/react";
+import dayGridPlugin from "@fullcalendar/daygrid";
+import interactionPlugin from "@fullcalendar/interaction";
+import { db, collection, addDoc, query, onSnapshot, orderBy } from "./firebase";
+
+function CalendarPage({ user }) {
+  const [events, setEvents] = useState([]);
+  const titleRef = useRef();
+
+  useEffect(() => {
+    const q = query(collection(db, "events"), orderBy("createdAt", "desc"));
+    const unsub = onSnapshot(q, (snap) => {
+      const arr = [];
+      snap.forEach(doc => {
+        const data = doc.data();
+        arr.push({
+          id: doc.id,
+          title: data.title,
+          start: data.start,
+          end: data.end
+        });
+      });
+      setEvents(arr);
+    });
+    return () => unsub();
+  }, []);
+
+  const handleDateClick = async (info) => {
+    const title = prompt("Event title (e.g., Open Slot):", "Open");
+    if (!title) return;
+    const start = info.dateStr;
+    // simple one-day event
+    try {
+      await addDoc(collection(db, "events"), {
+        title,
+        start,
+        end: start,
+        createdBy: user.uid,
+        createdAt: new Date()
+      });
+    } catch (err) {
+      alert("Error saving event: " + err.message);
+    }
+  };
+
+  return (
+    <div>
+      <h2>Calendar</h2>
+      <p>Click a date to create an availability event.</p>
+      <FullCalendar
+        plugins={[dayGridPlugin, interactionPlugin]}
+        initialView="dayGridMonth"
+        selectable={true}
+        events={events}
+        dateClick={handleDateClick}
+        height="auto"
+      />
+    </div>
+  );
+}
+
+export default CalendarPage;
+import React, { useEffect, useRef, useState } from "react";
+import {
+  db,
+  collection,
+  addDoc,
+  serverTimestamp,
+  query,
+  orderBy,
+  onSnapshot
+} from "./firebase";
+
+function ChatPage({ user }) {
+  const [messages, setMessages] = useState([]);
+  const [text, setText] = useState("");
+  const bottomRef = useRef();
+
+  useEffect(() => {
+    const q = query(collection(db, "messages"), orderBy("createdAt", "asc"));
+    const unsub = onSnapshot(q, (snap) => {
+      const arr = [];
+      snap.forEach(doc => arr.push({ id: doc.id, ...doc.data() }));
+      setMessages(arr);
+      bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    });
+    return () => unsub();
+  }, []);
+
+  const sendMessage = async () => {
+    if (!text.trim()) return;
+    await addDoc(collection(db, "messages"), {
+      text: text.trim(),
+      uid: user.uid,
+      displayName: user.displayName,
+      createdAt: serverTimestamp()
+    });
+    setText("");
+  };
+
+  return (
+    <div>
+      <h2>Global Chat</h2>
+      <div className="chat-list">
+        {messages.map(m => (
+          <div key={m.id} className={`message ${m.uid === user.uid ? "me" : "them"}`}>
+            <div style={{fontSize:12, color:"#666"}}>{m.displayName}</div>
+            <div>{m.text}</div>
+          </div>
+        ))}
+        <div ref={bottomRef} />
+      </div>
+
+      <div style={{marginTop:12}}>
+        <input
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="Message..."
+          style={{width:"70%"}}
+        />
+        <button onClick={sendMessage} style={{marginLeft:8}}>Send</button>
+      </div>
+    </div>
+  );
+}
+
+export default ChatPage;
+import React, { useEffect, useRef, useState } from "react";
+import SimplePeer from "simple-peer";
+import {
+  db,
+  collection,
+  addDoc,
+  onSnapshot,
+  doc,
+  setDoc,
+  getDoc,
+  updateDoc
+} from "./firebase";
+import { nanoid } from "nanoid";
+
+function CallPage({ user }) {
+  const localVideoRef = useRef();
+  const remoteVideoRef = useRef();
+  const [callerId, setCallerId] = useState("");
+  const [callId, setCallId] = useState("");
+  const [peerObj, setPeerObj] = useState(null);
+
+  useEffect(() => {
+    return () => {
+      if (peerObj) {
+        peerObj.destroy();
+      }
+    };
+  }, [peerObj]);
+
+  const startLocalStream = async () => {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+    localVideoRef.current.srcObject = stream;
+    localVideoRef.current.play();
+    return stream;
+  };
+
+  const createCall = async () => {
+    const stream = await startLocalStream();
+    const id = nanoid(8);
+    setCallId(id);
+
+    const peer = new SimplePeer({ initiator: true, trickle: false, stream });
+    setPeerObj(peer);
+
+    const callDocRef = doc(db, "calls", id);
+    await setDoc(callDocRef, { createdBy: user.uid, createdAt: new Date().toISOString() });
+
+    peer.on("signal", async (data) => {
+      // store offer
+      await updateDoc(callDocRef, { offer: JSON.stringify(data) });
+    });
+
+    peer.on("stream", (remoteStream) => {
+      remoteVideoRef.current.srcObject = remoteStream;
+      remoteVideoRef.current.play();
+    });
+
+    // listen for answer
+    const unsub = onSnapshot(callDocRef, (snap) => {
+      const data = snap.data();
+      if (data && data.answer) {
+        const ans = JSON.parse(data.answer);
+        peer.signal(ans);
+      }
+    });
+  };
+
+  const joinCall = async () => {
+    // join by callId
+    const id = prompt("Enter Call ID to join:");
+    if (!id) return;
+    setCallId(id);
+    const callDocRef = doc(db, "calls", id);
+    const snap = await getDoc(callDocRef);
+    if (!snap.exists()) {
+      alert("Call not found");
+      return;
+    }
+    const data = snap.data();
+    if (!data.offer) {
+      alert("Offer not found in call");
+      return;
+    }
+    const offer = JSON.parse(data.offer);
+
+    const stream = await startLocalStream();
+    const peer = new SimplePeer({ initiator: false, trickle: false, stream });
+    setPeerObj(peer);
+
+    peer.on("signal", async (ans) => {
+      await updateDoc(callDocRef, { answer: JSON.stringify(ans) });
+    });
+
+    peer.on("stream", (remoteStream) => {
+      remoteVideoRef.current.srcObject = remoteStream;
+      remoteVideoRef.current.play();
+    });
+
+    peer.signal(offer);
+  };
+
+  const hangup = () => {
+    if (peerObj) peerObj.destroy();
+    setPeerObj(null);
+    setCallId("");
+  };
+
+  return (
+    <div>
+      <h2>Call</h2>
+      <p>Click Create Call to generate an ID, then share that ID with a friend who will Join Call.</p>
+      <div className="call-controls">
+        <button className="btn btn-primary" onClick={createCall}>Create Call</button>
+        <button className="btn" onClick={joinCall}>Join Call</button>
+        <button className="btn" onClick={hangup}>Hang Up</button>
+      </div>
+
+      <div style={{marginTop:12, display:"flex", gap:12}}>
+        <div>
+          <div>Local</div>
+          <video ref={localVideoRef} style={{width:240}} playsInline muted />
+        </div>
+        <div>
+          <div>Remote</div>
+          <video ref={remoteVideoRef} style={{width:240}} playsInline />
+        </div>
+      </div>
+
+      <div style={{marginTop:12}}>
+        <strong>Call ID:</strong> {callId || "—"}
+      </div>
+      <div style={{marginTop:6, fontSize:13, color:"#666"}}>
+        <div><strong>Note:</strong> This P2P call is fine for testing. For production, add a TURN server.</div>
+      </div>
+    </div>
+  );
+}
+
+export default CallPage;
