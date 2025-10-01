@@ -1,0 +1,15 @@
+my-calendar-app/
+├─ public/
+│  └─ index.html
+├─ src/
+│  ├─ index.js
+│  ├─ App.js
+│  ├─ firebase.js
+│  ├─ CalendarPage.js
+│  ├─ ChatPage.js
+│  ├─ CallPage.js
+│  └─ styles.css
+├─ .gitignore
+├─ package.json
+├─ vercel.json
+└─ README.md
